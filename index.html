@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <!-- 모바일 화면 대응 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>1201 Web</title>
+  <style>
+    /* 기본 초기화 */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* 전체 레이아웃: 세로 방향 flex로 푸터를 하단에 고정 */
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: -apple-system, "Noto Sans KR", "Malgun Gothic", sans-serif;
+      color: #222;
+      background: #f7f8fa;
+      line-height: 1.6;
+    }
+
+    /* 헤더 */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 16px 24px;
+      background: #2f5bea;
+      color: #fff;
+    }
+    .header .logo { font-size: 1.25rem; font-weight: 700; }
+    .nav a {
+      color: #fff;
+      text-decoration: none;
+      margin-left: 16px;
+    }
+    .nav a:hover { text-decoration: underline; }
+
+    /* 메인 영역 */
+    .main {
+      flex: 1;
+      max-width: 800px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 48px 24px;
+      text-align: center;
+    }
+    .main h1 { font-size: 2rem; margin-bottom: 12px; }
+    .main p { color: #555; margin-bottom: 24px; }
+
+    /* 버튼 */
+    .btn {
+      display: inline-block;
+      padding: 10px 24px;
+      background: #2f5bea;
+      color: #fff;
+      border-radius: 6px;
+      text-decoration: none;
+    }
+    .btn:hover { background: #2448c2; }
+
+    /* 푸터 */
+    .footer {
+      padding: 16px;
+      text-align: center;
+      font-size: 0.875rem;
+      color: #777;
+      border-top: 1px solid #e3e5e8;
+    }
+  </style>
+</head>
+<body>
+  <!-- 헤더 -->
+  <header class="header">
+    <div class="logo">1201 Web</div>
+    <nav class="nav">
+      <a href="#home">홈</a>
+      <a href="#about">소개</a>
+      <a href="#contact">연락처</a>
+    </nav>
+  </header>
+
+  <!-- 메인 -->
+  <main class="main" id="home">
+    <h1>환영합니다!</h1>
+    <p>1201 Web의 초기 페이지입니다. 이곳에서 새로운 프로젝트를 시작해 보세요.</p>
+    <a class="btn" href="#about">시작하기</a>
+  </main>
+
+  <!-- 푸터 -->
+  <footer class="footer">
+    &copy; 2026 1201 Web. All rights reserved.
+  </footer>
+</body>
+</html>

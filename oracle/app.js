@@ -1,0 +1,141 @@
+// 안전한 localStorage 접근
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const $ = (s, r = document) => r.querySelector(s);
+const shuffle = a => a.map(v => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
+
+// 탭 전환
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === b.dataset.tab));
+});
+
+/* ---------- 로드맵 ---------- */
+function renderRoadmap() {
+  const done = store.get("steps", []);
+  const pct = Math.round(done.length / STEPS.length * 100);
+  $("#roadmap").innerHTML = `
+    <div class="note">Study aid only. Questions and cards are practice material written from general knowledge, not real exam content. Always confirm scope against Oracle's official exam objectives.</div>
+    <div class="grid">
+      <div class="stat"><b>40</b><span>Questions</span></div>
+      <div class="stat"><b>60 min</b><span>Time limit</span></div>
+      <div class="stat"><b>65%</b><span>Passing score</span></div>
+      <div class="stat"><b>Free</b><span>Course &amp; exam</span></div>
+    </div>
+    <div class="box"><h3>Your plan (${pct}% done)</h3>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      ${STEPS.map((s, i) => `<div class="step ${done.includes(i) ? "done" : ""}">
+        <input type="checkbox" id="s${i}" ${done.includes(i) ? "checked" : ""}><label for="s${i}">${i + 1}. ${s}</label></div>`).join("")}
+    </div>
+    <div class="box"><h3>Prerequisites</h3><ul class="plain">
+      <li>Basic LLM concepts (prompts, tokens, embeddings)</li><li>Working knowledge of Python</li><li>Basic OCI familiarity</li></ul></div>
+    <div class="box"><h3>Modules in this app</h3><ul class="plain">${Object.values(MODULES).map(m => `<li>${m}</li>`).join("")}</ul></div>`;
+  STEPS.forEach((_, i) => $("#s" + i).onchange = e => {
+    const cur = store.get("steps", []).filter(x => x !== i);
+    if (e.target.checked) cur.push(i);
+    store.set("steps", cur); renderRoadmap();
+  });
+}
+
+/* ---------- 학습 카드 ---------- */
+let cardFilter = "ALL";
+function renderCards() {
+  const flagged = store.get("flagged", []);
+  const list = CARDS.map((c, i) => ({ ...c, i })).filter(c =>
+    cardFilter === "ALL" || (cardFilter === "FLAG" ? flagged.includes(c.i) : c.m === cardFilter));
+  const chips = [["ALL", "All"], ...Object.entries(MODULES), ["FLAG", "Flagged (" + flagged.length + ")"]];
+  $("#cards").innerHTML = `
+    <div class="filters">${chips.map(([k, v]) => `<button class="chip ${cardFilter === k ? "active" : ""}" data-k="${k}">${v}</button>`).join("")}</div>
+    <p class="hint" style="margin-bottom:10px">${list.length} cards · click a card to flip it</p>
+    <div class="cards">${list.map(c => `
+      <div class="flip" data-i="${c.i}"><div class="flip-in">
+        <div class="face"><span class="tag">${MODULES[c.m]}</span><div class="term">${c.t}</div><span class="hint">Click to flip</span></div>
+        <div class="face back"><div>${c.d}</div>
+          <button class="flag ${flagged.includes(c.i) ? "on" : ""}" data-f="${c.i}">${flagged.includes(c.i) ? "★ Flagged" : "☆ Flag to review"}</button></div>
+      </div></div>`).join("")}</div>`;
+  document.querySelectorAll("#cards .chip").forEach(b => b.onclick = () => { cardFilter = b.dataset.k; renderCards(); });
+  document.querySelectorAll("#cards .flip").forEach(f => f.onclick = () => f.classList.toggle("on"));
+  document.querySelectorAll("#cards .flag").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const i = +b.dataset.f, cur = store.get("flagged", []);
+    store.set("flagged", cur.includes(i) ? cur.filter(x => x !== i) : [...cur, i]);
+    b.classList.toggle("on"); b.textContent = b.classList.contains("on") ? "★ Flagged" : "☆ Flag to review";
+  });
+}
+
+/* ---------- 모의시험 ---------- */
+let Q = null, timer = null;
+function renderQuizHome() {
+  clearInterval(timer); Q = null;
+  const best = store.get("best", null);
+  $("#quiz").innerHTML = `
+    <div class="box"><h3>Mock exam</h3>
+      <p>All ${QUESTIONS.length} questions in random order, 60-minute timer, results at the end. Passing line: 65%.</p>
+      ${best ? `<p class="hint">Best score: ${best}%</p>` : ""}
+      <div class="row"><button class="btn" id="mock">Start mock exam</button></div></div>
+    <div class="box"><h3>Practice by module</h3>
+      <p>Instant feedback and explanation after each answer, no timer.</p>
+      <div class="filters" style="margin-top:10px">${Object.entries(MODULES).map(([k, v]) => `<button class="chip" data-m="${k}">${v}</button>`).join("")}
+        <button class="chip" data-m="ALL">All modules</button></div></div>`;
+  $("#mock").onclick = () => startQuiz(shuffle(QUESTIONS), "mock");
+  document.querySelectorAll("#quiz .chip").forEach(b => b.onclick = () =>
+    startQuiz(shuffle(QUESTIONS.filter(q => b.dataset.m === "ALL" || q.m === b.dataset.m)), "practice"));
+}
+
+function startQuiz(list, mode) {
+  Q = { list, mode, i: 0, ans: [], left: 3600 };
+  if (mode === "mock") timer = setInterval(() => {
+    Q.left--; const t = $("#clock"); if (t) t.textContent = fmt(Q.left);
+    if (Q.left <= 0) finish();
+  }, 1000);
+  renderQ();
+}
+const fmt = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+
+function renderQ() {
+  const q = Q.list[Q.i], picked = Q.ans[Q.i], practice = Q.mode === "practice", shown = practice && picked !== undefined;
+  $("#quiz").innerHTML = `
+    <div class="box">
+      <div class="qhead"><span>Question ${Q.i + 1} / ${Q.list.length} · ${MODULES[q.m]}</span>${Q.mode === "mock" ? `<span id="clock">${fmt(Q.left)}</span>` : ""}</div>
+      <div class="progress"><i style="width:${Q.i / Q.list.length * 100}%"></i></div>
+      <h3 style="margin:10px 0">${q.q}</h3>
+      ${q.o.map((o, k) => `<button class="opt ${shown ? (k === q.a ? "right" : k === picked ? "wrong" : "") : picked === k ? "sel" : ""}" data-k="${k}">${String.fromCharCode(65 + k)}. ${o}</button>`).join("")}
+      ${shown ? `<div class="exp"><b>${picked === q.a ? "Correct." : "Incorrect."}</b> ${q.e}</div>` : ""}
+      <div class="row">
+        <button class="btn sec" id="prev" ${Q.i === 0 ? "disabled" : ""}>Back</button>
+        <button class="btn" id="next">${Q.i === Q.list.length - 1 ? "Finish" : "Next"}</button>
+        <button class="btn sec" id="quit">Quit</button>
+      </div></div>`;
+  document.querySelectorAll("#quiz .opt").forEach(b => b.onclick = () => {
+    if (practice && picked !== undefined) return;
+    Q.ans[Q.i] = +b.dataset.k; renderQ();
+  });
+  $("#prev").onclick = () => { Q.i--; renderQ(); };
+  $("#next").onclick = () => { Q.i === Q.list.length - 1 ? finish() : (Q.i++, renderQ()); };
+  $("#quit").onclick = renderQuizHome;
+}
+
+function finish() {
+  clearInterval(timer);
+  const total = Q.list.length, ok = Q.list.filter((q, i) => Q.ans[i] === q.a).length;
+  const pct = Math.round(ok / total * 100);
+  if (Q.mode === "mock" && pct > store.get("best", 0)) store.set("best", pct);
+  // 모듈별 집계
+  const by = {};
+  Q.list.forEach((q, i) => { by[q.m] = by[q.m] || [0, 0]; by[q.m][1]++; if (Q.ans[i] === q.a) by[q.m][0]++; });
+  const wrong = Q.list.map((q, i) => ({ q, i })).filter(x => Q.ans[x.i] !== x.q.a);
+  $("#quiz").innerHTML = `
+    <div class="box"><h3>Result</h3>
+      <p style="font-size:1.6rem" class="${pct >= 65 ? "pass" : "fail"}"><b>${pct}%</b> (${ok}/${total}) - ${pct >= 65 ? "PASS" : "Below 65%"}</p>
+      <table><tr><th>Module</th><th>Score</th></tr>${Object.entries(by).map(([k, v]) => `<tr><td>${MODULES[k]}</td><td>${v[0]}/${v[1]}</td></tr>`).join("")}</table></div>
+    <div class="box"><h3>Review mistakes (${wrong.length})</h3>
+      ${wrong.map(({ q, i }) => `<div style="margin:10px 0"><b>${q.q}</b><br>
+        <span class="fail">Your answer: ${Q.ans[i] === undefined ? "(none)" : q.o[Q.ans[i]]}</span><br>
+        <span class="pass">Correct: ${q.o[q.a]}</span><br><span class="hint">${q.e}</span></div>`).join("") || "<p>No mistakes. Great job!</p>"}</div>
+    <div class="row"><button class="btn" id="again">Back to Practice Exam</button></div>`;
+  $("#again").onclick = renderQuizHome;
+}
+
+renderRoadmap(); renderCards(); renderQuizHome();

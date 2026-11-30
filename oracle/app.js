@@ -17,7 +17,7 @@ function renderRoadmap() {
   const done = store.get("steps", []);
   const pct = Math.round(done.length / STEPS.length * 100);
   $("#roadmap").innerHTML = `
-    <div class="note">Study aid only. Questions and cards are practice material written from general knowledge, not real exam content. Always confirm scope against Oracle's official exam objectives.</div>
+    <div class="note">Study aid only. Domains follow the six publicly listed exam topics. Cards and questions are original practice material, not real exam questions, and Oracle does not publish per-topic weights. Cards marked with a warning contain Oracle-specific details that should be checked against the course.</div>
     <div class="grid">
       <div class="stat"><b>40</b><span>Questions</span></div>
       <div class="stat"><b>60 min</b><span>Time limit</span></div>
@@ -31,7 +31,7 @@ function renderRoadmap() {
     </div>
     <div class="box"><h3>Prerequisites</h3><ul class="plain">
       <li>Basic LLM concepts (prompts, tokens, embeddings)</li><li>Working knowledge of Python</li><li>Basic OCI familiarity</li></ul></div>
-    <div class="box"><h3>Modules in this app</h3><ul class="plain">${Object.values(MODULES).map(m => `<li>${m}</li>`).join("")}</ul></div>`;
+    <div class="box"><h3>Exam domains (6 topics)</h3><ul class="plain">${Object.values(MODULES).map(m => `<li>${m}</li>`).join("")}</ul></div>`;
   STEPS.forEach((_, i) => $("#s" + i).onchange = e => {
     const cur = store.get("steps", []).filter(x => x !== i);
     if (e.target.checked) cur.push(i);
@@ -51,7 +51,7 @@ function renderCards() {
     <p class="hint" style="margin-bottom:10px">${list.length} cards · click a card to flip it</p>
     <div class="cards">${list.map(c => `
       <div class="flip" data-i="${c.i}"><div class="flip-in">
-        <div class="face"><span class="tag">${MODULES[c.m]}</span><div class="term">${c.t}</div><span class="hint">Click to flip</span></div>
+        <div class="face"><span class="tag">${MODULES[c.m]}</span><div class="term">${c.t}</div>${c.v ? '<span class="hint">⚠ Oracle-specific: verify with the course</span>' : ""}<span class="hint">Click to flip</span></div>
         <div class="face back"><div>${c.d}</div>
           <button class="flag ${flagged.includes(c.i) ? "on" : ""}" data-f="${c.i}">${flagged.includes(c.i) ? "★ Flagged" : "☆ Flag to review"}</button></div>
       </div></div>`).join("")}</div>`;
@@ -67,25 +67,35 @@ function renderCards() {
 
 /* ---------- 모의시험 ---------- */
 let Q = null, timer = null;
+const isMulti = q => Array.isArray(q.a);
+
+// 문제 준비: 보기 순서를 섞고 정답 위치를 다시 계산
+function prep(q) {
+  const ans = isMulti(q) ? q.a : [q.a];
+  const idx = shuffle(q.o.map((_, i) => i));
+  return { ...q, opts: idx.map(i => q.o[i]), key: idx.map((orig, pos) => ans.includes(orig) ? pos : -1).filter(x => x >= 0), multi: isMulti(q) };
+}
+
 function renderQuizHome() {
   clearInterval(timer); Q = null;
   const best = store.get("best", null);
+  const n = QUESTIONS.length;
   $("#quiz").innerHTML = `
     <div class="box"><h3>Mock exam</h3>
-      <p>All ${QUESTIONS.length} questions in random order, 60-minute timer, results at the end. Passing line: 65%.</p>
-      ${best ? `<p class="hint">Best score: ${best}%</p>` : ""}
+      <p>40 random questions from a bank of ${n}, 60-minute timer, results at the end. Some questions are "choose two". Passing line: 65% (26/40).</p>
+      ${best ? `<p class="hint">Best mock score: ${best}%</p>` : ""}
       <div class="row"><button class="btn" id="mock">Start mock exam</button></div></div>
-    <div class="box"><h3>Practice by module</h3>
+    <div class="box"><h3>Practice by domain</h3>
       <p>Instant feedback and explanation after each answer, no timer.</p>
       <div class="filters" style="margin-top:10px">${Object.entries(MODULES).map(([k, v]) => `<button class="chip" data-m="${k}">${v}</button>`).join("")}
-        <button class="chip" data-m="ALL">All modules</button></div></div>`;
-  $("#mock").onclick = () => startQuiz(shuffle(QUESTIONS), "mock");
+        <button class="chip" data-m="ALL">All domains</button></div></div>`;
+  $("#mock").onclick = () => startQuiz(shuffle(QUESTIONS).slice(0, 40).map(prep), "mock");
   document.querySelectorAll("#quiz .chip").forEach(b => b.onclick = () =>
-    startQuiz(shuffle(QUESTIONS.filter(q => b.dataset.m === "ALL" || q.m === b.dataset.m)), "practice"));
+    startQuiz(shuffle(QUESTIONS.filter(q => b.dataset.m === "ALL" || q.m === b.dataset.m)).map(prep), "practice"));
 }
 
 function startQuiz(list, mode) {
-  Q = { list, mode, i: 0, ans: [], left: 3600 };
+  Q = { list, mode, i: 0, ans: [], done: [], left: 3600 };
   if (mode === "mock") timer = setInterval(() => {
     Q.left--; const t = $("#clock"); if (t) t.textContent = fmt(Q.left);
     if (Q.left <= 0) finish();
@@ -93,25 +103,33 @@ function startQuiz(list, mode) {
   renderQ();
 }
 const fmt = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+const same = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+const correct = i => same(Q.ans[i] || [], Q.list[i].key);
 
 function renderQ() {
-  const q = Q.list[Q.i], picked = Q.ans[Q.i], practice = Q.mode === "practice", shown = practice && picked !== undefined;
+  const q = Q.list[Q.i], picked = Q.ans[Q.i] || [], practice = Q.mode === "practice";
+  const shown = practice && Q.done[Q.i];
   $("#quiz").innerHTML = `
     <div class="box">
       <div class="qhead"><span>Question ${Q.i + 1} / ${Q.list.length} · ${MODULES[q.m]}</span>${Q.mode === "mock" ? `<span id="clock">${fmt(Q.left)}</span>` : ""}</div>
       <div class="progress"><i style="width:${Q.i / Q.list.length * 100}%"></i></div>
       <h3 style="margin:10px 0">${q.q}</h3>
-      ${q.o.map((o, k) => `<button class="opt ${shown ? (k === q.a ? "right" : k === picked ? "wrong" : "") : picked === k ? "sel" : ""}" data-k="${k}">${String.fromCharCode(65 + k)}. ${o}</button>`).join("")}
-      ${shown ? `<div class="exp"><b>${picked === q.a ? "Correct." : "Incorrect."}</b> ${q.e}</div>` : ""}
+      ${q.multi ? '<p class="hint">Choose two.</p>' : ""}
+      ${q.opts.map((o, k) => `<button class="opt ${shown ? (q.key.includes(k) ? "right" : picked.includes(k) ? "wrong" : "") : picked.includes(k) ? "sel" : ""}" data-k="${k}">${String.fromCharCode(65 + k)}. ${o}</button>`).join("")}
+      ${shown ? `<div class="exp"><b>${correct(Q.i) ? "Correct." : "Incorrect."}</b> ${q.e}</div>` : ""}
       <div class="row">
         <button class="btn sec" id="prev" ${Q.i === 0 ? "disabled" : ""}>Back</button>
-        <button class="btn" id="next">${Q.i === Q.list.length - 1 ? "Finish" : "Next"}</button>
+        ${practice && !shown ? `<button class="btn" id="check">Check answer</button>` : ""}
+        <button class="btn ${practice && !shown ? "sec" : ""}" id="next">${Q.i === Q.list.length - 1 ? "Finish" : "Next"}</button>
         <button class="btn sec" id="quit">Quit</button>
       </div></div>`;
   document.querySelectorAll("#quiz .opt").forEach(b => b.onclick = () => {
-    if (practice && picked !== undefined) return;
-    Q.ans[Q.i] = +b.dataset.k; renderQ();
+    if (shown) return;
+    const k = +b.dataset.k; let cur = (Q.ans[Q.i] || []).slice();
+    if (q.multi) { cur = cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k].slice(-2); } else cur = [k];
+    Q.ans[Q.i] = cur; renderQ();
   });
+  if ($("#check")) $("#check").onclick = () => { Q.done[Q.i] = true; renderQ(); };
   $("#prev").onclick = () => { Q.i--; renderQ(); };
   $("#next").onclick = () => { Q.i === Q.list.length - 1 ? finish() : (Q.i++, renderQ()); };
   $("#quit").onclick = renderQuizHome;
@@ -119,21 +137,22 @@ function renderQ() {
 
 function finish() {
   clearInterval(timer);
-  const total = Q.list.length, ok = Q.list.filter((q, i) => Q.ans[i] === q.a).length;
+  const total = Q.list.length, ok = Q.list.filter((q, i) => correct(i)).length;
   const pct = Math.round(ok / total * 100);
   if (Q.mode === "mock" && pct > store.get("best", 0)) store.set("best", pct);
-  // 모듈별 집계
+  // 영역별 집계
   const by = {};
-  Q.list.forEach((q, i) => { by[q.m] = by[q.m] || [0, 0]; by[q.m][1]++; if (Q.ans[i] === q.a) by[q.m][0]++; });
-  const wrong = Q.list.map((q, i) => ({ q, i })).filter(x => Q.ans[x.i] !== x.q.a);
+  Q.list.forEach((q, i) => { by[q.m] = by[q.m] || [0, 0]; by[q.m][1]++; if (correct(i)) by[q.m][0]++; });
+  const wrong = Q.list.map((q, i) => ({ q, i })).filter(x => !correct(x.i));
+  const txt = (q, arr) => arr.length ? arr.map(k => q.opts[k]).join(" / ") : "(none)";
   $("#quiz").innerHTML = `
     <div class="box"><h3>Result</h3>
       <p style="font-size:1.6rem" class="${pct >= 65 ? "pass" : "fail"}"><b>${pct}%</b> (${ok}/${total}) - ${pct >= 65 ? "PASS" : "Below 65%"}</p>
-      <table><tr><th>Module</th><th>Score</th></tr>${Object.entries(by).map(([k, v]) => `<tr><td>${MODULES[k]}</td><td>${v[0]}/${v[1]}</td></tr>`).join("")}</table></div>
+      <table><tr><th>Domain</th><th>Score</th></tr>${Object.entries(by).map(([k, v]) => `<tr><td>${MODULES[k]}</td><td>${v[0]}/${v[1]}</td></tr>`).join("")}</table></div>
     <div class="box"><h3>Review mistakes (${wrong.length})</h3>
       ${wrong.map(({ q, i }) => `<div style="margin:10px 0"><b>${q.q}</b><br>
-        <span class="fail">Your answer: ${Q.ans[i] === undefined ? "(none)" : q.o[Q.ans[i]]}</span><br>
-        <span class="pass">Correct: ${q.o[q.a]}</span><br><span class="hint">${q.e}</span></div>`).join("") || "<p>No mistakes. Great job!</p>"}</div>
+        <span class="fail">Your answer: ${txt(q, Q.ans[i] || [])}</span><br>
+        <span class="pass">Correct: ${txt(q, q.key)}</span><br><span class="hint">${q.e}</span></div>`).join("") || "<p>No mistakes. Great job!</p>"}</div>
     <div class="row"><button class="btn" id="again">Back to Practice Exam</button></div>`;
   $("#again").onclick = renderQuizHome;
 }

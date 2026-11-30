@@ -44,7 +44,9 @@ let cardFilter = "ALL";
 // 한글 해설 표시 여부(저장됨)
 let showKo = store.get("showKo", true);
 // 카드에 한글 제목/설명 연결
-CARDS.forEach((c, i) => { if (CARDS_KO[i]) { c.kt = CARDS_KO[i][0]; c.k = CARDS_KO[i][1]; } });
+CARDS.forEach((c, i) => { if (CARDS_KO[i]) { c.kt = CARDS_KO[i][0]; c.k = CARDS_KO[i][1]; } if (CARDS_KO2[i]) c.kx = CARDS_KO2[i]; });
+// 문제 한글 번역/해설 연결
+QUESTIONS.forEach((q, i) => { if (QUESTIONS_KO[i]) { q.kq = QUESTIONS_KO[i][0]; q.ke = QUESTIONS_KO[i][1]; } });
 function renderCards() {
   const flagged = store.get("flagged", []);
   const list = CARDS.map((c, i) => ({ ...c, i })).filter(c =>
@@ -56,7 +58,7 @@ function renderCards() {
     <div class="cards">${list.map(c => `
       <div class="flip" data-i="${c.i}"><div class="flip-in">
         <div class="face"><span class="tag">${MODULES[c.m]}</span><div class="term">${c.t}</div>${showKo && c.kt ? `<div class="ko-t">${c.kt}</div>` : ""}${c.v ? '<span class="hint">⚠ Oracle-specific: verify with the course</span>' : ""}<span class="hint">Click to flip</span></div>
-        <div class="face back"><div>${c.d}${showKo && c.k ? `<div class="ko">${c.k}</div>` : ""}</div>
+        <div class="face back"><div>${c.d}${showKo && c.k ? `<div class="ko">${c.k}</div>` : ""}${showKo && c.kx ? `<div class="kx">💡 ${c.kx}</div>` : ""}</div>
           <button class="flag ${flagged.includes(c.i) ? "on" : ""}" data-f="${c.i}">${flagged.includes(c.i) ? "★ Flagged" : "☆ Flag to review"}</button></div>
       </div></div>`).join("")}</div>`;
   $("#koToggle").onchange = e => { showKo = e.target.checked; store.set("showKo", showKo); renderCards(); };
@@ -89,11 +91,13 @@ function renderQuizHome() {
     <div class="box"><h3>Mock exam</h3>
       <p>40 random questions from a bank of ${n}, 60-minute timer, results at the end. Some questions are "choose two". Passing line: 65% (26/40).</p>
       ${best ? `<p class="hint">Best mock score: ${best}%</p>` : ""}
-      <div class="row"><button class="btn" id="mock">Start mock exam</button></div></div>
+      <div class="row"><button class="btn" id="mock">Start mock exam</button></div>
+      <p class="hint" style="margin-top:10px"><label><input type="checkbox" id="koQ" ${showKo ? "checked" : ""}> 한글 번역/해설 보기</label></p></div>
     <div class="box"><h3>Practice by domain</h3>
       <p>Instant feedback and explanation after each answer, no timer.</p>
       <div class="filters" style="margin-top:10px">${Object.entries(MODULES).map(([k, v]) => `<button class="chip" data-m="${k}">${v}</button>`).join("")}
         <button class="chip" data-m="ALL">All domains</button></div></div>`;
+  $("#koQ").onchange = e => { showKo = e.target.checked; store.set("showKo", showKo); };
   $("#mock").onclick = () => startQuiz(shuffle(QUESTIONS).slice(0, 40).map(prep), "mock");
   document.querySelectorAll("#quiz .chip").forEach(b => b.onclick = () =>
     startQuiz(shuffle(QUESTIONS.filter(q => b.dataset.m === "ALL" || q.m === b.dataset.m)).map(prep), "practice"));
@@ -119,9 +123,10 @@ function renderQ() {
       <div class="qhead"><span>Question ${Q.i + 1} / ${Q.list.length} · ${MODULES[q.m]}</span>${Q.mode === "mock" ? `<span id="clock">${fmt(Q.left)}</span>` : ""}</div>
       <div class="progress"><i style="width:${Q.i / Q.list.length * 100}%"></i></div>
       <h3 style="margin:10px 0">${q.q}</h3>
+      ${showKo && q.kq ? `<p class="ko-q">${q.kq}</p>` : ""}
       ${q.multi ? '<p class="hint">Choose two.</p>' : ""}
       ${q.opts.map((o, k) => `<button class="opt ${shown ? (q.key.includes(k) ? "right" : picked.includes(k) ? "wrong" : "") : picked.includes(k) ? "sel" : ""}" data-k="${k}">${String.fromCharCode(65 + k)}. ${o}</button>`).join("")}
-      ${shown ? `<div class="exp"><b>${correct(Q.i) ? "Correct." : "Incorrect."}</b> ${q.e}</div>` : ""}
+      ${shown ? `<div class="exp"><b>${correct(Q.i) ? "Correct." : "Incorrect."}</b> ${q.e}${showKo && q.ke ? `<div class="ko">${q.ke}</div>` : ""}</div>` : ""}
       <div class="row">
         <button class="btn sec" id="prev" ${Q.i === 0 ? "disabled" : ""}>Back</button>
         ${practice && !shown ? `<button class="btn" id="check">Check answer</button>` : ""}
@@ -157,7 +162,7 @@ function finish() {
     <div class="box"><h3>Review mistakes (${wrong.length})</h3>
       ${wrong.map(({ q, i }) => `<div style="margin:10px 0"><b>${q.q}</b><br>
         <span class="fail">Your answer: ${txt(q, Q.ans[i] || [])}</span><br>
-        <span class="pass">Correct: ${txt(q, q.key)}</span><br><span class="hint">${q.e}</span></div>`).join("") || "<p>No mistakes. Great job!</p>"}</div>
+        <span class="pass">Correct: ${txt(q, q.key)}</span><br><span class="hint">${q.e}</span>${showKo && q.kq ? `<div class="ko-q">${q.kq}</div>` : ""}${showKo && q.ke ? `<div class="ko">${q.ke}</div>` : ""}</div>`).join("") || "<p>No mistakes. Great job!</p>"}</div>
     <div class="row"><button class="btn" id="again">Back to Practice Exam</button></div>`;
   $("#again").onclick = renderQuizHome;
 }

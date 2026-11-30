@@ -41,6 +41,10 @@ function renderRoadmap() {
 
 /* ---------- 학습 카드 ---------- */
 let cardFilter = "ALL";
+// 한글 해설 표시 여부(저장됨)
+let showKo = store.get("showKo", true);
+// 카드에 한글 제목/설명 연결
+CARDS.forEach((c, i) => { if (CARDS_KO[i]) { c.kt = CARDS_KO[i][0]; c.k = CARDS_KO[i][1]; } });
 function renderCards() {
   const flagged = store.get("flagged", []);
   const list = CARDS.map((c, i) => ({ ...c, i })).filter(c =>
@@ -48,13 +52,14 @@ function renderCards() {
   const chips = [["ALL", "All"], ...Object.entries(MODULES), ["FLAG", "Flagged (" + flagged.length + ")"]];
   $("#cards").innerHTML = `
     <div class="filters">${chips.map(([k, v]) => `<button class="chip ${cardFilter === k ? "active" : ""}" data-k="${k}">${v}</button>`).join("")}</div>
-    <p class="hint" style="margin-bottom:10px">${list.length} cards · click a card to flip it</p>
+    <p class="hint" style="margin-bottom:10px">${list.length} cards · click a card to flip it · <label><input type="checkbox" id="koToggle" ${showKo ? "checked" : ""}> 한글 설명 보기</label></p>
     <div class="cards">${list.map(c => `
       <div class="flip" data-i="${c.i}"><div class="flip-in">
-        <div class="face"><span class="tag">${MODULES[c.m]}</span><div class="term">${c.t}</div>${c.v ? '<span class="hint">⚠ Oracle-specific: verify with the course</span>' : ""}<span class="hint">Click to flip</span></div>
-        <div class="face back"><div>${c.d}</div>
+        <div class="face"><span class="tag">${MODULES[c.m]}</span><div class="term">${c.t}</div>${showKo && c.kt ? `<div class="ko-t">${c.kt}</div>` : ""}${c.v ? '<span class="hint">⚠ Oracle-specific: verify with the course</span>' : ""}<span class="hint">Click to flip</span></div>
+        <div class="face back"><div>${c.d}${showKo && c.k ? `<div class="ko">${c.k}</div>` : ""}</div>
           <button class="flag ${flagged.includes(c.i) ? "on" : ""}" data-f="${c.i}">${flagged.includes(c.i) ? "★ Flagged" : "☆ Flag to review"}</button></div>
       </div></div>`).join("")}</div>`;
+  $("#koToggle").onchange = e => { showKo = e.target.checked; store.set("showKo", showKo); renderCards(); };
   document.querySelectorAll("#cards .chip").forEach(b => b.onclick = () => { cardFilter = b.dataset.k; renderCards(); });
   document.querySelectorAll("#cards .flip").forEach(f => f.onclick = () => f.classList.toggle("on"));
   document.querySelectorAll("#cards .flag").forEach(b => b.onclick = e => {
